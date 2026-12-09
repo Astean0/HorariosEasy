@@ -46,7 +46,7 @@ function crearModalEdicion() {
     if (pagina === "salas") datos.equipamiento = datos.equipamiento ? datos.equipamiento.split(",").map((item) => item.trim()).filter(Boolean) : [];
     const resultado = await cliente.from(definicion.tabla).update(datos).eq("id", fila).eq("universidad_id", universidadId);
     if (resultado.error) { mostrarAlerta(alerta, explicarError(resultado.error)); return; }
-    modal.hide(); await cargar(); mostrarAlerta(alerta, "Registro actualizado correctamente.", "success");
+    modal.hide(); await cargar(); if (pagina === "asignaturas") document.dispatchEvent(new CustomEvent("asignaturas-actualizadas", {detail:fila})); mostrarAlerta(alerta, "Registro actualizado correctamente.", "success");
   });
   modal = bootstrap.Modal.getOrCreateInstance(document.querySelector("#editarRegistroModal"));
 }
@@ -71,7 +71,7 @@ async function cargar() {
     if (!window.confirm("¿Quieres eliminar este registro?")) return;
     const respuesta = await cliente.from(definicion.tabla).delete().eq("id", boton.dataset.delete).eq("universidad_id", universidadId);
     if (respuesta.error) { mostrarAlerta(alerta, explicarError(respuesta.error)); return; }
-    await cargar(); mostrarAlerta(alerta, "Registro eliminado correctamente.", "success");
+    await cargar(); if (pagina === "asignaturas") document.dispatchEvent(new Event("asignaturas-actualizadas")); mostrarAlerta(alerta, "Registro eliminado correctamente.", "success");
   }));
 }
 
@@ -85,12 +85,13 @@ formulario.addEventListener("submit", async (event) => {
   ["horas_semanales", "creditos", "horas_maximas_semanales", "capacidad"].forEach((campo) => { if (campo in datos) datos[campo] = Number(datos[campo]); });
   if (pagina === "salas") datos.equipamiento = datos.equipamiento ? datos.equipamiento.split(",").map((item) => item.trim()).filter(Boolean) : [];
   try {
-    const resultado = await cliente.from(definicion.tabla).insert(datos);
+    const insercion = cliente.from(definicion.tabla).insert(datos);
+    const resultado = pagina === "asignaturas" ? await insercion.select("id").single() : await insercion;
     if (resultado.error) throw resultado.error;
-    formulario.reset(); await cargar(); mostrarAlerta(alerta, "Registro guardado correctamente.", "success");
+    formulario.reset(); await cargar(); if (pagina === "asignaturas") document.dispatchEvent(new CustomEvent("asignaturas-actualizadas", {detail:resultado.data.id})); mostrarAlerta(alerta, "Registro guardado correctamente.", "success");
   } catch (error) {
     mostrarAlerta(alerta, explicarError(error));
   }
 });
 document.querySelector("#signOut").addEventListener("click", async () => { await cliente?.auth.signOut(); limpiarUniversidadSeleccionada(); window.location.assign("/"); });
-asegurarBootstrap().then(() => { crearModalEdicion(); return cargar(); }).catch((error) => mostrarAlerta(alerta, explicarError(error)));
+asegurarBootstrap().then(() => { crearModalEdicion(); document.dispatchEvent(new Event("catalogo-listo")); return cargar(); }).catch((error) => mostrarAlerta(alerta, explicarError(error)));
