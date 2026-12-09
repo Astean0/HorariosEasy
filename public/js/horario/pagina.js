@@ -194,6 +194,7 @@ async function selectUniversity(id) {
   try { await loadData(); } catch (error) { showAlert(explainError(error)); }
 }
 
+
 for (const id of filterIds) {
   byId(id).addEventListener("change", async () => {
     state.selectedSemester = byId("semesterSelect").value;
@@ -204,6 +205,7 @@ for (const id of filterIds) {
     try { await loadBlocks(); } catch (error) { showAlert(explainError(error)); }
   });
 }
+
 function avisarCapacidad() {
   const curso = state.courses.find(c => c.id === byId("blockCourse").value);
   const sala = state.rooms.find(r => r.id === byId("blockRoom").value);
