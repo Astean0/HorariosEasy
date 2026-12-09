@@ -1,9 +1,12 @@
+-- Se puede ejecutar más de una vez: reemplaza lo que ya exista.
+-- Si falla en la primera restricción, hay dos semestres con el mismo nombre: renombra uno y vuelve a ejecutar.
 begin;
 
+alter table public.semestres drop constraint if exists semestres_universidad_nombre_key;
 alter table public.semestres add constraint semestres_universidad_nombre_key unique (universidad_id, nombre);
-alter table public.semestres drop constraint semestres_universidad_id_anio_numero_key;
+alter table public.semestres drop constraint if exists semestres_universidad_id_anio_numero_key;
 
-create function public.crear_semestre(datos jsonb, universidad uuid, origen uuid)
+create or replace function public.crear_semestre(datos jsonb, universidad uuid, origen uuid)
 returns uuid language plpgsql security invoker set search_path = public as $$
 declare nuevo uuid;
 begin
@@ -21,7 +24,7 @@ begin
 end;
 $$;
 
-create function public.validar_reserva_bloque() returns trigger
+create or replace function public.validar_reserva_bloque() returns trigger
 language plpgsql security invoker set search_path = public as $$
 declare periodo record;
 begin
@@ -39,7 +42,11 @@ begin
 end;
 $$;
 
+drop trigger if exists validar_reserva on public.bloques_horario;
 create trigger validar_reserva before insert or update on public.bloques_horario
 for each row execute function public.validar_reserva_bloque();
 
 commit;
+
+-- Avisa a la API de Supabase que hay funciones nuevas.
+notify pgrst, 'reload schema';

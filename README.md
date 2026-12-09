@@ -29,8 +29,15 @@ Estructura de `web/src`:
 - `paginas/`: Horario, Semestres, Catálogo (carreras, profesores, salas), Asignaturas con sus carreras, Cursos, Acceso e Inicio.
 
 Ejecuta en el SQL Editor de Supabase las migraciones de `supabase/migrations` en
-orden. La segunda (`202612090001`) impide en la base asignar a un curso un
-profesor ocupado y mover un semestre a un período donde sus clases chocan.
+orden; todas se pueden ejecutar más de una vez:
+
+1. `202612080001`: semestres con el mismo año y número, función `crear_semestre` y
+   validación de cruces de sala o profesor al programar una clase.
+2. `202612090001`: impide asignar a un curso un profesor ocupado y mover un
+   semestre a un período donde sus clases chocan.
+3. `202612090002`: políticas RLS para que los usuarios con sesión puedan guardar,
+   editar y eliminar. Si el registro de cuentas está abierto en Supabase, cualquiera
+   que se registre podrá modificar los datos.
 
 La versión anterior (`public/` y `server.js`) se conserva hasta validar la nueva.
 

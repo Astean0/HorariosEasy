@@ -81,3 +81,5 @@ create trigger validar_periodo before update of anio, numero on public.semestres
 for each row execute function public.validar_periodo_semestre();
 
 commit;
+
+notify pgrst, 'reload schema';
