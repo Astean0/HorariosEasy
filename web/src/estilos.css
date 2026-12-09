@@ -304,13 +304,6 @@ h3 {
   color: var(--aviso);
 }
 
-.relaciones {
-  display: flex;
-  flex-direction: column;
-  align-items: end;
-  gap: 0.25rem;
-}
-
 .relacion {
   display: inline-flex;
   align-items: center;
@@ -321,8 +314,57 @@ h3 {
   font-size: 0.85rem;
 }
 
-.relacion-edicion > div {
-  width: 50%;
+.lista-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.lista-grupo {
+  margin: 1rem 0 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--linea);
+  color: var(--primario);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lista-grupo:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.lista-grupo + .fila {
+  border-top: 0;
+}
+
+.relaciones-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.relacion-destacada {
+  background: var(--primario-suave);
+  color: var(--primario-oscuro);
+  font-weight: 600;
+}
+
+.relacion-vacia {
+  color: var(--aviso);
+  font-size: 0.85rem;
+}
+
+.agregar-carrera {
+  padding-left: 0.25rem;
 }
 
 /* ---------- Notas ---------- */
@@ -612,9 +654,5 @@ h3 {
   .fila {
     flex-direction: column;
     align-items: stretch;
-  }
-
-  .relaciones {
-    align-items: start;
   }
 }
