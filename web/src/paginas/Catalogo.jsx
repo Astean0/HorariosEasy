@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { supabase } from "../lib/supabase.js";
 import { exigirFilas, explicarError } from "../lib/errores.js";
 import { useSesion } from "../contexto/Sesion.jsx";
@@ -127,8 +127,11 @@ function Campos({ definicion, valores, onCambio, prefijo }) {
   ));
 }
 
-/** Página de un catálogo (carreras, asignaturas, profesores o salas): alta, lista, edición y eliminación. */
-export default function Catalogo({ tipo, onCambio, children }) {
+/**
+ * Página de un catálogo (carreras, asignaturas, profesores o salas): alta, lista, edición y eliminación.
+ * `vista` permite ampliar el listado: { cabecera, encima, filtrar(filas), grupo(fila), debajo(fila), vacio }.
+ */
+export default function Catalogo({ tipo, onCambio, vista, children }) {
   const definicion = DEFINICIONES[tipo];
   const { universidadId } = useSesion();
   const [filas, setFilas] = useState(null);
@@ -185,6 +188,7 @@ export default function Catalogo({ tipo, onCambio, children }) {
   }
 
   const cerrarEdicion = useCallback(() => setEdicion(null), []);
+  const visibles = filas && (vista?.filtrar ? vista.filtrar(filas) : filas);
 
   return (
     <>
@@ -211,21 +215,30 @@ export default function Catalogo({ tipo, onCambio, children }) {
       </section>
 
       <section className="tarjeta">
-        <h2 className="h6 mb-3">
-          {definicion.titulo} registrad{tipo === "profesores" ? "os" : "as"}
-          {filas && <span className="contador">{filas.length}</span>}
-        </h2>
+        <div className="lista-cabecera">
+          <h2 className="h6 mb-0">
+            {definicion.titulo} registrad{tipo === "profesores" ? "os" : "as"}
+            {visibles && <span className="contador">{visibles.length}</span>}
+          </h2>
+          {vista?.cabecera}
+        </div>
+        {vista?.encima}
         {!filas ? (
           <p className="text-secondary mb-0">Cargando…</p>
         ) : !filas.length ? (
           <p className="text-secondary mb-0">No hay registros todavía. Agrega el primero con el formulario.</p>
+        ) : !visibles.length ? (
+          <p className="text-secondary mb-0">{vista?.vacio || "No hay registros que coincidan."}</p>
         ) : (
           <div className="lista">
-            {filas.map((fila) => (
-              <div key={fila.id} className="fila">
+            {visibles.map((fila, indice) => (
+              <Fragment key={fila.id}>
+                {vista?.grupo && vista.grupo(fila) !== vista.grupo(visibles[indice - 1] || {}) && <h3 className="lista-grupo">{vista.grupo(fila)}</h3>}
+              <div className={vista?.debajo ? "fila fila-alta" : "fila"}>
                 <div>
                   <strong>{definicion.principal(fila)}</strong>
                   <small>{definicion.detalle(fila)}</small>
+                  {vista?.debajo?.(fila)}
                 </div>
                 <div className="acciones">
                   <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setEdicion({ id: fila.id, valores: desdeFila(definicion, fila), error: "" })}>
@@ -236,6 +249,7 @@ export default function Catalogo({ tipo, onCambio, children }) {
                   </button>
                 </div>
               </div>
+              </Fragment>
             ))}
           </div>
         )}
