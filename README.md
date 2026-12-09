@@ -3,6 +3,37 @@
 Plataforma para construir horarios académicos de universidades. Toda persona
 autenticada puede definir datos base y organizar los bloques de su semestre.
 
+## Versión React (carpeta `web/`)
+
+La interfaz se está migrando a React con Vite en la carpeta `web/`. Usa la misma
+base de Supabase y el mismo `.env.local` de la raíz; no necesita `server.js`.
+
+```bash
+cd web
+npm install
+npm run dev      # http://localhost:3000, conectado a Supabase
+npm run demo     # http://localhost:5180, datos de ejemplo en memoria (no toca la base)
+npm test         # pruebas de la lógica del horario
+npm run build    # genera web/dist para publicar
+```
+
+Al publicar `web/dist`, el servidor debe devolver `index.html` para cualquier
+ruta (`/horario`, `/cursos`, etc.), porque la navegación ocurre en el navegador.
+
+Estructura de `web/src`:
+
+- `lib/horario.js`: tramos, solapamientos, cursos visibles y recursos ocupados (lógica pura, con pruebas).
+- `lib/reservas.js`, `lib/supabase.js`, `lib/errores.js`: consultas, cliente y mensajes de error.
+- `contexto/Sesion.jsx`: sesión de Supabase Auth y universidad de trabajo.
+- `componentes/`: marco con navegación (`Panel`), ventana emergente, avisos y editor de clases.
+- `paginas/`: Horario, Semestres, Catálogo (carreras, profesores, salas), Asignaturas con sus carreras, Cursos, Acceso e Inicio.
+
+Ejecuta en el SQL Editor de Supabase las migraciones de `supabase/migrations` en
+orden. La segunda (`202612090001`) impide en la base asignar a un curso un
+profesor ocupado y mover un semestre a un período donde sus clases chocan.
+
+La versión anterior (`public/` y `server.js`) se conserva hasta validar la nueva.
+
 ## Requisitos
 
 - Node.js 20 o superior.
