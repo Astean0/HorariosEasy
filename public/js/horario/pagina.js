@@ -50,7 +50,21 @@ function renderSchedule() {
   });
 }
 
+function renderCareerSemesters() {
+  byId("careerSemesterSelect").innerHTML = `<option value="">Semestre</option>${[...new Set(state.curriculum.filter((item) => item.carrera_id === state.selectedCareer).map((item) => item.semestre_carrera))].map((semester) => `<option value="${semester}">Semestre ${semester}</option>`).join("")}`;
+}
+
+const filterIds = ["semesterSelect", "careerSelect", "careerSemesterSelect"];
+const filterKey = id => ["horariosEasy", state.universityId, id].join(".");
+function restoredValue(id) {
+  const select = byId(id);
+  select.value = sessionStorage.getItem(filterKey(id)) || "";
+  if (select.selectedIndex < 0) select.value = "";
+  return select.value;
+}
+
 async function loadData() {
+  const university = state.universityId;
   const queries = await Promise.all([
     tableQuery("semestres").order("anio", { ascending: false }).order("numero"),
     tableQuery("carreras").order("nombre"),
@@ -59,12 +73,17 @@ async function loadData() {
     tableQuery("aulas").order("nombre"),
     supabaseClient.from("malla_curricular").select("*").eq("universidad_id", state.universityId),
   ]);
+  if (university !== state.universityId) return;
   const failed = queries.find((result) => result.error);
   if (failed) throw failed.error;
   [state.semesters, state.careers, state.subjects, state.teachers, state.rooms, state.curriculum] = queries.map((result) => result.data || []);
   renderSemesters();
   byId("careerSelect").innerHTML = `<option value="">Carrera</option>${state.careers.map((item) => `<option value="${item.id}">${item.nombre}</option>`).join("")}`;
-  renderSchedule();
+  state.selectedSemester = restoredValue("semesterSelect");
+  state.selectedCareer = restoredValue("careerSelect");
+  renderCareerSemesters();
+  state.selectedCareerSemester = restoredValue("careerSemesterSelect");
+  await loadBlocks();
 }
 
 let revision = 0;
@@ -175,15 +194,16 @@ async function selectUniversity(id) {
   try { await loadData(); } catch (error) { showAlert(explainError(error)); }
 }
 
-byId("semesterSelect").addEventListener("change", async (event) => { state.selectedSemester = event.target.value; try { await loadBlocks(); } catch (error) { showAlert(explainError(error)); } });
-byId("careerSelect").addEventListener("change", (event) => {
-  state.selectedCareer = event.target.value;
-  state.selectedCareerSemester = "";
-  byId("careerSemesterSelect").innerHTML = `<option value="">Semestre</option>${[...new Set(state.curriculum.filter((item) => item.carrera_id === state.selectedCareer).map((item) => item.semestre_carrera))].map((semester) => `<option value="${semester}">Semestre ${semester}</option>`).join("")}`;
-  renderSchedule();
-  loadBlocks().catch((error) => showAlert(explainError(error)));
-});
-byId("careerSemesterSelect").addEventListener("change", async (event) => { state.selectedCareerSemester = event.target.value; renderSchedule(); if (state.selectedSemester) { try { await loadBlocks(); } catch (error) { showAlert(explainError(error)); } } });
+for (const id of filterIds) {
+  byId(id).addEventListener("change", async () => {
+    state.selectedSemester = byId("semesterSelect").value;
+    state.selectedCareer = byId("careerSelect").value;
+    if (id === "careerSelect") renderCareerSemesters();
+    state.selectedCareerSemester = byId("careerSemesterSelect").value;
+    for (const filter of filterIds) sessionStorage.setItem(filterKey(filter), byId(filter).value);
+    try { await loadBlocks(); } catch (error) { showAlert(explainError(error)); }
+  });
+}
 function avisarCapacidad() {
   const curso = state.courses.find(c => c.id === byId("blockCourse").value);
   const sala = state.rooms.find(r => r.id === byId("blockRoom").value);
