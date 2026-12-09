@@ -1,25 +1,15 @@
-const config = window.HORARIOS_CONFIG || {};
-const client = config.supabaseUrl && config.supabasePublishableKey && window.supabase ? window.supabase.createClient(config.supabaseUrl, config.supabasePublishableKey) : null;
-const universityId = sessionStorage.getItem("horariosEasy.universityId") || "";
+import { crearCliente, obtenerUniversidadSeleccionada } from "../nucleo/supabase-cliente.js";
+const client = crearCliente();
+const universityId = obtenerUniversidadSeleccionada();
 const byId = (id) => document.querySelector(`#${id}`);
-const alertBox = byId("pageAlert");
+const alertBox = byId("mallaAlert");
 const showAlert = (message, type = "danger") => { alertBox.textContent = message; alertBox.className = `alert alert-${type}`; };
 let careers = [];
 let subjects = [];
 let curriculum = [];
 let modal;
-function asegurarBootstrap() {
-  if (window.bootstrap) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js";
-    script.onload = resolve;
-    script.onerror = () => reject(new Error("No fue posible cargar el componente de edición."));
-    document.head.appendChild(script);
-  });
-}
 function crearModalEdicion() {
-  document.body.insertAdjacentHTML("beforeend", `<div class="modal fade" id="editarMallaModal" tabindex="-1" aria-labelledby="editarMallaTitulo" aria-hidden="true"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h5" id="editarMallaTitulo">Editar relación</h2><button class="btn-close btn-close-white" data-bs-dismiss="modal" type="button" aria-label="Cerrar"></button></div><form id="editarMallaForm"><div class="modal-body"><div class="mb-3"><label class="form-label" for="editarCareer">Carrera</label><select id="editarCareer" name="carrera_id" class="form-select" required></select></div><div class="mb-3"><label class="form-label" for="editarSubject">Asignatura</label><select id="editarSubject" name="asignatura_id" class="form-select" required></select></div><div class="mb-3"><label class="form-label" for="editarCareerSemester">Semestre</label><input id="editarCareerSemester" name="semestre_carrera" class="form-control" type="number" min="1" max="14" required></div><div><label class="form-label" for="editarType">Tipo</label><select id="editarType" name="tipo" class="form-select"><option value="obligatoria">Obligatoria</option><option value="electiva">Electiva</option></select></div></div><div class="modal-footer"><button class="btn btn-outline-dark" data-bs-dismiss="modal" type="button">Cancelar</button><button class="btn btn-primary" type="submit">Guardar cambios</button></div></form></div></div></div>`);
+  document.body.insertAdjacentHTML("beforeend", `<div class="modal fade" id="editarMallaModal" tabindex="-1" aria-labelledby="editarMallaTitulo" aria-hidden="true"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h5" id="editarMallaTitulo">Editar relación</h2><button class="btn-close btn-close-white" data-bs-dismiss="modal" type="button" aria-label="Cerrar"></button></div><form id="editarMallaForm"><div class="modal-body"><div class="mb-3"><label class="form-label" for="editarCareer">Carrera</label><select id="editarCareer" name="carrera_id" class="form-select" required></select></div><div class="mb-3"><label class="form-label" for="editarSubject">Asignatura</label><select id="editarSubject" name="asignatura_id" class="form-select" required></select></div><div class="mb-3"><label class="form-label" for="editarCareerSemester">Semestre de la carrera</label><input id="editarCareerSemester" name="semestre_carrera" class="form-control" type="number" min="1" max="14" required></div><div><label class="form-label" for="editarType">Tipo</label><select id="editarType" name="tipo" class="form-select"><option value="obligatoria">Obligatoria</option><option value="electiva">Electiva</option></select></div></div><div class="modal-footer"><button class="btn btn-outline-dark" data-bs-dismiss="modal" type="button">Cancelar</button><button class="btn btn-primary" type="submit">Guardar cambios</button></div></form></div></div></div>`);
   modal = bootstrap.Modal.getOrCreateInstance(byId("editarMallaModal"));
   byId("editarMallaForm").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -78,5 +68,10 @@ byId("curriculumForm").addEventListener("submit", async (event) => {
   if (result.error) { showAlert(result.error.code === "23505" ? "La asignatura ya está asociada a esta carrera." : result.error.message); return; }
   byId("curriculumForm").reset(); await load(); showAlert("Relación guardada correctamente.", "success");
 });
-byId("signOut").addEventListener("click", async () => { await client?.auth.signOut(); sessionStorage.removeItem("horariosEasy.universityId"); window.location.assign("/"); });
-asegurarBootstrap().then(() => { crearModalEdicion(); return load(); }).catch((error) => showAlert(error.message));
+document.addEventListener("asignaturas-actualizadas", async event => {
+  try {
+    await load();
+    if (event.detail) byId("subject").value = event.detail;
+  } catch (error) { showAlert(error.message); }
+});
+document.addEventListener("catalogo-listo", () => { crearModalEdicion(); load().catch(error => showAlert(error.message)); });

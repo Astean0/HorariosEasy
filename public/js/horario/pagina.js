@@ -1,6 +1,6 @@
 import { crearCliente, obtenerUniversidadSeleccionada, guardarUniversidadSeleccionada, limpiarUniversidadSeleccionada } from "../nucleo/supabase-cliente.js";
 import { renderizarGrilla } from "./grilla.js";
-import { cargarConflictos } from "./conflictos.js";
+
 
 const supabaseClient = crearCliente();
 const state = {
@@ -12,6 +12,9 @@ const state = {
   rooms: [],
   curriculum: [],
   blocks: [],
+  courses: [],
+  periodCourses: [],
+  occupied: [],
   selectedSemester: "",
   selectedCareer: "",
   selectedCareerSemester: "",
@@ -42,11 +45,8 @@ function renderSchedule() {
     subjects: state.subjects,
     rooms: state.rooms,
     teachers: state.teachers,
-    onCellClick: (cell) => {
-      if (!state.selectedSemester || !state.selectedCareer || !state.selectedCareerSemester) return;
-      byId("blockDay").value = cell.dataset.day;
-      bootstrap.Modal.getOrCreateInstance(byId("blockModal")).show();
-    },
+    teacherMinutes: state.teacherMinutes,
+    onCellClick: abrirTramo,
   });
 }
 
@@ -67,27 +67,76 @@ async function loadData() {
   renderSchedule();
 }
 
+let revision = 0;
 async function loadBlocks() {
-  const allowedSubjects = new Set(state.curriculum.filter((item) => item.carrera_id === state.selectedCareer && String(item.semestre_carrera) === String(state.selectedCareerSemester)).map((item) => item.asignatura_id));
-  const coursesResult = await tableQuery("cursos").select("id,asignatura_id,profesor_id,numero_curso,cupos").eq("semestre_id", state.selectedSemester);
-  if (coursesResult.error) throw coursesResult.error;
-  state.courses = (coursesResult.data || []).filter((course) => allowedSubjects.has(course.asignatura_id));
-  const ids = state.courses.map((course) => course.id);
-  if (!ids.length) { state.blocks = []; renderSchedule(); byId("conflictsPanel").classList.add("d-none"); return; }
-  const result = await supabaseClient.from("bloques_horario").select("*").in("curso_id", ids);
-  if (result.error) throw result.error;
-  state.blocks = result.data || [];
+  const version = ++revision;
+  state.blocks = []; state.courses = []; state.occupied = [];
   renderSchedule();
-  await loadConflicts();
+  const semester = state.semesters.find(s => s.id === state.selectedSemester);
+  if (!semester || !state.selectedCareerSemester) return;
+  const period = state.semesters.filter(s => s.anio === semester.anio && s.numero === semester.numero);
+  const result = await tableQuery("cursos").in("semestre_id", period.map(s => s.id));
+  if (result.error) throw result.error;
+  const courses = result.data;
+  const occupied = [];
+  for (let offset = 0; offset < courses.length; offset += 80) {
+    const batch = courses.slice(offset, offset + 80).map(c => c.id);
+    const blocks = await supabaseClient.from("bloques_horario").select("*").in("curso_id", batch);
+    if (blocks.error) throw blocks.error;
+    occupied.push(...blocks.data);
+  }
+  if (version !== revision) return;
+  const subjects = new Set(state.curriculum.filter(m => m.carrera_id === state.selectedCareer && String(m.semestre_carrera) === state.selectedCareerSemester).map(m => m.asignatura_id));
+  state.periodCourses = courses;
+  state.occupied = occupied;
+  state.courses = courses.filter(c => c.semestre_id === semester.id && subjects.has(c.asignatura_id));
+  const visible = new Set(state.courses.map(c => c.id));
+  const minutes = time => Number(time.slice(0,2)) * 60 + Number(time.slice(3,5));
+  const assigned = new Map();
+  const courseById = new Map(courses.map(c => [c.id,c]));
+  for (const b of occupied) {
+    const teacher = courseById.get(b.curso_id).profesor_id;
+    assigned.set(teacher, (assigned.get(teacher) || 0) + minutes(b.hora_fin) - minutes(b.hora_inicio));
+  }
+  state.teacherMinutes = assigned;
+  state.blocks = occupied.filter(b => visible.has(b.curso_id));
+  renderSchedule();
 }
-
-async function loadConflicts() {
-  await cargarConflictos({
-    cliente: supabaseClient,
-    semestreId: state.selectedSemester,
-    panel: byId("conflictsPanel"),
-    lista: byId("conflictsList"),
-  });
+function nombre(lista, id) {
+  return lista.find(x => x.id === id)?.nombre || "";
+}
+function abrirTramo(cell) {
+  if (!state.selectedCareerSemester || !state.selectedSemester) return;
+  const {day, start, end} = cell.dataset;
+  byId("blockForm").reset();
+  byId("blockDay").value = day;
+  byId("blockStart").value = start;
+  byId("blockEnd").value = end;
+  byId("blockModalTitle").textContent = "Nuevo bloque · " + day + " " + start + "–" + end;
+  const rooms = new Map(), teachers = new Map();
+  for (const b of state.occupied) {
+    if (day !== b.dia || start >= b.hora_fin.slice(0,5) || end <= b.hora_inicio.slice(0,5)) continue;
+    const c = state.periodCourses.find(c => c.id === b.curso_id);
+    const careers = state.curriculum.filter(m => m.asignatura_id === c.asignatura_id).map(m => nombre(state.careers, m.carrera_id) + " semestre " + m.semestre_carrera);
+    const detail = [nombre(state.subjects, c.asignatura_id), "Curso " + c.numero_curso, ...careers, nombre(state.semesters, c.semestre_id), nombre(state.rooms, b.aula_id), b.hora_inicio.slice(0,5) + "–" + b.hora_fin.slice(0,5)].join(" · ");
+    rooms.set(b.aula_id, detail);
+    teachers.set(c.profesor_id, detail);
+  }
+  function opciones(id, titulo, registros, etiqueta, motivo) {
+    const options = registros.map(r => {
+      const razon = motivo(r);
+      const option = new Option(etiqueta(r) + (razon ? " — " + razon : ""), r.id);
+      option.disabled = Boolean(razon);
+      return option;
+    });
+    byId(id).replaceChildren(new Option(titulo, ""), ...options.sort((a,b) => a.disabled - b.disabled));
+  }
+  opciones("blockCourse", "Selecciona un curso", state.courses,
+    c => [nombre(state.subjects,c.asignatura_id), "Curso " + c.numero_curso, nombre(state.teachers,c.profesor_id)].join(" · "),
+    c => c.profesor_id ? teachers.get(c.profesor_id) : "Falta asignar profesor");
+  opciones("blockRoom", "Selecciona una sala", state.rooms, r => r.nombre + " · capacidad " + r.capacidad, r => rooms.get(r.id));
+  byId("blockMessage").textContent = state.courses.length ? "" : "Crea un curso para esta malla y semestre desde Cursos.";
+  bootstrap.Modal.getOrCreateInstance(byId("blockModal")).show();
 }
 
 async function loadUniversities() {
@@ -107,6 +156,7 @@ async function loadUniversities() {
   select.innerHTML = options;
   initial.innerHTML = options;
   if (!data?.length) throw new Error("Supabase respondió correctamente, pero no hay universidades visibles para este usuario. Revisa que la tabla tenga registros y una política SELECT para usuarios autenticados.");
+  if (data.length === 1) { await selectUniversity(data[0].id); return; }
   if (state.universityId && data.some((item) => item.id === state.universityId)) {
     selectUniversity(state.universityId);
   } else {
@@ -115,6 +165,9 @@ async function loadUniversities() {
 }
 
 async function selectUniversity(id) {
+  ++revision;
+  Object.assign(state, {selectedSemester:"", selectedCareer:"", selectedCareerSemester:"", courses:[], blocks:[], occupied:[]});
+  byId("careerSemesterSelect").replaceChildren(new Option("Semestre", ""));
   state.universityId = id;
   guardarUniversidadSeleccionada(id);
   byId("universitySelect").value = id;
@@ -128,39 +181,36 @@ byId("careerSelect").addEventListener("change", (event) => {
   state.selectedCareerSemester = "";
   byId("careerSemesterSelect").innerHTML = `<option value="">Semestre</option>${[...new Set(state.curriculum.filter((item) => item.carrera_id === state.selectedCareer).map((item) => item.semestre_carrera))].map((semester) => `<option value="${semester}">Semestre ${semester}</option>`).join("")}`;
   renderSchedule();
-  if (state.selectedSemester && state.selectedCareerSemester) loadBlocks().catch((error) => showAlert(explainError(error)));
+  loadBlocks().catch((error) => showAlert(explainError(error)));
 });
 byId("careerSemesterSelect").addEventListener("change", async (event) => { state.selectedCareerSemester = event.target.value; renderSchedule(); if (state.selectedSemester) { try { await loadBlocks(); } catch (error) { showAlert(explainError(error)); } } });
-byId("blockSubject").addEventListener("change", (event) => {
-  const cursos = state.courses.filter((course) => course.asignatura_id === event.target.value);
-  byId("blockCourse").innerHTML = `<option value="">Selecciona un curso</option>${cursos.map((course) => `<option value="${course.id}">Curso ${course.numero_curso} · ${state.teachers.find((teacher) => teacher.id === course.profesor_id)?.nombre || "Sin profesor"}</option>`).join("")}<option value="nuevo">Crear curso nuevo</option>`;
-  byId("blockTeacher").disabled = false;
-});
-byId("scheduleGrid").addEventListener("click", (event) => { const cell = event.target.closest(".schedule-cell"); if (!cell || !state.selectedSemester || !state.selectedCareer || !state.selectedCareerSemester) return; byId("blockDay").value = cell.dataset.day; byId("blockSubject").innerHTML = `<option value="">Selecciona una asignatura</option>${state.curriculum.filter((item) => item.carrera_id === state.selectedCareer && String(item.semestre_carrera) === String(state.selectedCareerSemester)).map((item) => state.subjects.find((subject) => subject.id === item.asignatura_id)).filter(Boolean).map((item) => `<option value="${item.id}">${item.codigo} · ${item.nombre}</option>`).join("")}`; byId("blockTeacher").innerHTML = `<option value="">Selecciona un profesor</option>${state.teachers.map((item) => `<option value="${item.id}">${item.nombre}</option>`).join("")}`; byId("blockRoom").innerHTML = `<option value="">Selecciona una sala</option>${state.rooms.map((item) => `<option value="${item.id}">${item.nombre} · capacidad ${item.capacidad}</option>`).join("")}`; byId("blockCourse").innerHTML = `<option value="">Selecciona un curso</option>${state.courses.filter((course) => course.asignatura_id === byId("blockSubject").value).map((course) => `<option value="${course.id}">Curso ${course.numero_curso} · ${state.teachers.find((teacher) => teacher.id === course.profesor_id)?.nombre || "Sin profesor"}</option>`).join("")}`; bootstrap.Modal.getOrCreateInstance(byId("blockModal")).show(); });
-byId("blockForm").addEventListener("submit", async (event) => {
+function avisarCapacidad() {
+  const curso = state.courses.find(c => c.id === byId("blockCourse").value);
+  const sala = state.rooms.find(r => r.id === byId("blockRoom").value);
+  byId("blockMessage").textContent = curso && sala && curso.cupos > sala.capacidad
+    ? "El curso tiene " + curso.cupos + " cupos y la sala tiene capacidad para " + sala.capacidad + ". Puedes guardar igualmente." : "";
+}
+byId("blockRoom").onchange = avisarCapacidad;
+byId("blockCourse").onchange = avisarCapacidad;
+byId("blockForm").addEventListener("submit", async event => {
   event.preventDefault();
+  const boton = event.submitter;
+  boton.disabled = true;
   try {
-    const subjectId = byId("blockSubject").value;
-    let course = state.courses.find((item) => item.id === byId("blockCourse").value);
-    if (!course) {
-      const numbers = state.courses.filter((item) => item.asignatura_id === subjectId).map((item) => Number(item.numero_curso)).filter(Number.isFinite);
-      const created = await supabaseClient.from("cursos").insert({ universidad_id: state.universityId, asignatura_id: subjectId, semestre_id: state.selectedSemester, profesor_id: byId("blockTeacher").value, numero_curso: String(Math.max(0, ...numbers) + 1), cupos: 0 }).select("id,asignatura_id,profesor_id,numero_curso,cupos").single();
-      if (created.error) throw created.error;
-      course = created.data;
-    }
-    const result = await supabaseClient.from("bloques_horario").insert({ curso_id: course.id, aula_id: byId("blockRoom").value, dia: byId("blockDay").value, hora_inicio: byId("blockStart").value, hora_fin: byId("blockEnd").value, tipo: byId("blockType").value }).select().single();
-    if (result.error) throw result.error;
-    await loadBlocks(); bootstrap.Modal.getInstance(byId("blockModal")).hide(); showAlert("Bloque guardado correctamente.", "success");
-  } catch (error) { showAlert(explainError(error)); }
-});
-byId("newSemester").addEventListener("click", () => {});
-byId("semesterForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  try {
-    const result = await supabaseClient.from("semestres").insert({ universidad_id: state.universityId, anio: Number(byId("semesterYear").value), numero: Number(byId("semesterNumber").value), nombre: byId("semesterName").value.trim() }).select().single();
-    if (result.error) throw result.error;
-    state.semesters.push(result.data); renderSemesters(); byId("semesterSelect").value = result.data.id; state.selectedSemester = result.data.id; await loadBlocks(); bootstrap.Modal.getInstance(byId("semesterModal")).hide();
-  } catch (error) { showAlert(explainError(error)); }
+    const {error} = await supabaseClient.from("bloques_horario").insert({
+      curso_id: byId("blockCourse").value, aula_id: byId("blockRoom").value,
+      dia: byId("blockDay").value, hora_inicio: byId("blockStart").value,
+      hora_fin: byId("blockEnd").value, tipo: byId("blockType").value
+    });
+    if (error) throw error;
+    bootstrap.Modal.getInstance(byId("blockModal")).hide();
+    showAlert("Bloque guardado correctamente.", "success");
+    await loadBlocks();
+  } catch (error) {
+    byId("blockMessage").textContent = explainError(error);
+    showAlert(explainError(error));
+    await loadBlocks();
+  } finally { boton.disabled = false; }
 });
 byId("universityInitialSelect").addEventListener("change", (event) => { byId("useUniversity").disabled = !event.target.value; });
 byId("useUniversity").addEventListener("click", () => selectUniversity(byId("universityInitialSelect").value));
