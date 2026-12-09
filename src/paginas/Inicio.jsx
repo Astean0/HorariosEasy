@@ -30,10 +30,9 @@ export default function Inicio() {
         <section className="portada-heroe">
           <div>
             <p className="sobretitulo">Horarios universitarios</p>
-            <h1>Arma el horario sabiendo qué está libre.</h1>
+            <h1>La semana académica empieza con una buena vista</h1>
             <p className="portada-bajada">
-              Una herramienta para coordinar cursos, salas y profesores de cada semestre. Las salas ocupadas y los profesores con clase se ven antes de
-              guardar, no después.
+              Una herramienta para coordinar cursos, salas y profesores de cada semestre.
             </p>
             <Link className="btn btn-primary btn-lg" to={destino}>
               Comenzar
