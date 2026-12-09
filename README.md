@@ -1,7 +1,11 @@
 # HorariosEasy
 
-Plataforma para construir horarios académicos de universidades. Toda persona
-autenticada puede definir datos base y organizar los bloques de su semestre.
+Aplicación web para crear horarios universitarios. Se registran carreras,
+asignaturas, profesores, salas, semestres y cursos; luego, en la grilla semanal
+de una carrera, se elige un tramo y la aplicación muestra qué cursos y salas
+están disponibles antes de guardar.
+
+Interfaz en React con Vite. Datos y autenticación en Supabase.
 
 ## Versión React (carpeta `web/`)
 
@@ -44,7 +48,7 @@ La versión anterior (`public/` y `server.js`) se conserva hasta validar la nuev
 ## Requisitos
 
 - Node.js 20 o superior.
-- Un proyecto de Supabase para autenticación.
+- Un proyecto de Supabase con el esquema de HorariosEasy.
 
 ## Instalación
 
@@ -53,80 +57,48 @@ npm install
 copy .env.example .env.local
 ```
 
-Completa `.env.local` con la URL y la clave publicable de Supabase. Luego inicia
-el servidor:
+Completa `.env.local` con la URL y la clave publicable de tu proyecto Supabase.
+
+## Comandos
 
 ```bash
-npm run dev
+npm run dev      # app conectada a Supabase en http://localhost:3000
+npm run demo     # datos de ejemplo en memoria en http://localhost:5180 (no toca la base)
+npm test         # pruebas de la lógica del horario
+npm run build    # genera dist/ para publicar
+npm run preview  # sirve dist/ localmente
 ```
 
-La universidad de trabajo se selecciona desde el panel después de iniciar
-sesión. El panel añade automáticamente su UUID a las inserciones de las tablas
-que lo requieren.
+Al publicar `dist/`, el servidor debe devolver `index.html` para cualquier ruta
+(`/horario`, `/cursos`, etc.), porque la navegación ocurre en el navegador.
+Configura en el hosting las mismas variables de `.env.local`.
 
-Abre `http://localhost:3000`. Express sirve el frontend y entrega la
-configuración pública de Supabase a través de `/config.js`; no abras los HTML
-directamente desde el explorador.
+## Configurar Supabase
 
-Para que las universidades aparezcan, la tabla `universidades` debe tener
-registros visibles para el usuario autenticado. Si RLS está activo, crea en
-Supabase una política de lectura como esta:
+Ejecuta en el SQL Editor de Supabase las migraciones de `supabase/migrations`
+en orden; todas se pueden ejecutar más de una vez:
 
-```sql
-create policy "Usuarios autenticados pueden leer universidades"
-on public.universidades
-for select
-to authenticated
-using (true);
-```
+1. `202612080001`: semestres con el mismo año y número, función
+   `crear_semestre` y validación de cruces de sala o profesor al programar una clase.
+2. `202612090001`: impide asignar a un curso un profesor ocupado y mover un
+   semestre a un período donde sus clases chocan.
+3. `202612090002`: políticas RLS para que los usuarios con sesión puedan
+   guardar, editar y eliminar.
 
-La tabla también debe estar expuesta en `Database > API > Exposed schemas` y
-tener al menos las columnas `id` y `nombre`.
-
-Los editores permiten actualizar y eliminar carreras, asignaturas, profesores,
-salas y relaciones de la malla. Si RLS está activo, agrega políticas `UPDATE`
-y `DELETE` para esas tablas. Por ejemplo:
-
-```sql
-create policy "Usuarios autenticados pueden modificar carreras"
-on public.carreras for update to authenticated using (true) with check (true);
-
-create policy "Usuarios autenticados pueden eliminar carreras"
-on public.carreras for delete to authenticated using (true);
-```
-
-Repite ambas políticas para `asignaturas`, `profesores`, `aulas` y
-`malla_curricular`. Las restricciones de integridad de la base seguirán
-impidiendo eliminar registros que estén siendo utilizados.
+La tabla `universidades` debe tener registros y una política de lectura para
+usuarios autenticados. Si el registro de cuentas está abierto en Supabase
+(Authentication), cualquiera que se registre podrá modificar los datos.
 
 ## Estructura
 
-- `server.js`: servidor Node.js + Express, archivos estáticos y endpoint de
-  configuración pública.
-- `public/`: todo el frontend que recibe el navegador.
-- `public/index.html`: página pública principal.
-- `public/auth.html`: inicio de sesión, registro y recuperación de contraseña.
-- `public/app.html`: editor de horario semanal.
-- `public/semestres.html`: editor CRUD de semestres académicos.
-- `public/cursos.html`: editor CRUD de cursos.
-- `public/carreras.html`, `public/asignaturas.html`, `public/profesores.html`,
-  `public/salas.html`: editores independientes para cada dato base.
-- `public/malla.html`: editor de relaciones entre carreras y asignaturas.
-- `public/css/app.css`: estilos propios sobre Bootstrap.
-- `public/js/autenticacion.js`: flujo de autenticación con Supabase Auth.
-- `public/js/horario/pagina.js`: coordinación del editor de horario.
-- `public/js/horario/grilla.js`: renderizado de la grilla semanal.
-- `public/js/horario/conflictos.js`: consulta y presentación de conflictos.
-- `public/js/catalogos/editor-catalogo.js`: editor reutilizable de catálogos.
-- `public/js/malla/editor-malla.js`: editor de la malla curricular.
-- `public/js/nucleo/`: cliente Supabase y utilidades compartidas.
-- `public/js/semestres.js`: CRUD de semestres con fechas y confirmación de eliminación.
-- `public/js/cursos.js`: CRUD de cursos, profesores, cupos y eliminación de bloques asociados.
-- `DOCUMENTACION.md`: explicación completa del código, IDs, clases, Bootstrap,
-  flujo y decisiones de arquitectura.
-
-## Alcance actual
-
-La interfaz persiste los catálogos, la malla, los semestres, los cursos y los
-bloques mediante Supabase. Los conflictos se consultan en vivo desde las
-vistas de la base de datos.
+- `src/lib/horario.js`: tramos, solapamientos, cursos visibles y recursos
+  ocupados. Lógica pura, con pruebas en `horario.test.js`.
+- `src/lib/reservas.js`, `src/lib/supabase.js`, `src/lib/errores.js`:
+  consultas, cliente de Supabase y mensajes de error.
+- `src/contexto/Sesion.jsx`: sesión de Supabase Auth y universidad de trabajo.
+- `src/componentes/`: marco con navegación (`Panel`), ventana emergente, avisos
+  y editor de clases (`EditorBloque`).
+- `src/paginas/`: Horario, Semestres, Catálogo (carreras, profesores, salas),
+  Asignaturas con sus carreras, Cursos, Acceso e Inicio.
+- `demo/supabaseFalso.js`: sustituto en memoria de Supabase para `npm run demo`.
+- `supabase/migrations/`: cambios a la base de datos.
